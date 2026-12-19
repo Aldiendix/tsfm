@@ -1,78 +1,93 @@
-# tsfm — a time series forecasting model in pure Python
+# tsfm
 
-Train a small neural network that forecasts the future of a time series.
-It uses only the Python standard library, so it runs on any computer with Python 3.7+
-and needs no numpy, no PyTorch and no internet.
+**A time-series forecasting neural network in pure Python, with no NumPy, no PyTorch and no internet needed.**
+
+[![CI](https://github.com/Aldiendix/tsfm/actions/workflows/ci.yml/badge.svg)](https://github.com/Aldiendix/tsfm/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&logoColor=white)
+![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+
+tsfm trains a small forecasting model (a linear path plus an MLP, with hand-written backpropagation and Adam) on any CSV column.
+It then tests the model honestly against simple baselines on data it never saw.
+It runs anywhere Python runs: air-gapped machines, factory PCs, a Raspberry Pi.
+
+```
+$ python -m tsfm train --csv demo.csv --season 24
+...
+Test results (unseen data, original units, lower is better):
+  method                                  MAE       RMSE  error %
+  model                                1.3709     1.7447     1.8%
+  naive (repeat last value)            8.5332    10.4341    11.0%
+  seasonal naive (season=24)           3.1296     3.7181     4.0%
+  -> model MAE is 56.2% better than the best baseline
+```
+
+## Features
+
+- **Zero dependencies.** Standard library only, so you can copy the folder and run it.
+- **Learns shapes, not levels.** Every window is normalised by its own mean and std (the RevIN idea used by Chronos and TimesFM), so one model handles values of any size.
+- **Honest evaluation.** The split is chronological (70 / 15 / 15), validation drives early stopping, the test set is touched once, and the model is always compared with naive and seasonal-naive baselines.
+- **Readable model files.** The model is saved as plain JSON: its settings and five weight matrices.
+- **Tested.** 15 unit tests, including a numerical gradient check of the backpropagation.
 
 ## Quick start
 
 ```bash
-python tsfm_train.py make-data demo.csv                  # make example data
-python tsfm_train.py train --csv demo.csv --season 24    # train -> model.json
-python tsfm_train.py forecast --csv demo.csv             # forecast the next 24 steps
+git clone https://github.com/Aldiendix/tsfm.git && cd tsfm
+
+python -m tsfm make-data demo.csv                  # example hourly data (trend + daily + weekly cycles)
+python -m tsfm train    --csv demo.csv --season 24 # train -> model.json, then test on unseen data
+python -m tsfm forecast --csv demo.csv             # forecast the next 24 steps
 ```
+
+You can also install it, which adds a `tsfm` command: `pip install .` then `tsfm train --csv demo.csv`.
 
 ## Use your own data
 
-Any CSV file with a header row, oldest row first:
+Use any CSV file with a header row, with the oldest row first. Empty or non-numeric cells are filled with the previous value.
 
-```
+```csv
 date,sales
 2024-01-01,120
 2024-01-02,135
 ```
 
 ```bash
-python tsfm_train.py train --csv mydata.csv --column sales --context 60 --horizon 7 --season 7
-python tsfm_train.py forecast --csv mydata.csv --out forecast.csv
+python -m tsfm train    --csv mydata.csv --column sales --context 60 --horizon 7 --season 7
+python -m tsfm forecast --csv mydata.csv --out forecast.csv
 ```
 
-Empty or non-numeric cells are filled with the previous value.
-
-## Testing the model
-
-Training already ends with a test on the newest 15% of the data. To test a saved model again,
-or on new data:
+## Evaluate a saved model
 
 ```bash
-python tsfm_train.py evaluate --csv demo.csv           # the training file: scores only the unseen part
-python tsfm_train.py evaluate --csv new_data.csv       # data the model has never seen
-python tsfm_train.py evaluate --csv new_data.csv --last 500 --charts 5
+python -m tsfm evaluate --csv demo.csv                        # training file: scores only the unseen tail
+python -m tsfm evaluate --csv new_data.csv --last 500 --charts 5
 ```
 
-It prints, for the model and for simple baselines:
+The report covers the model and both baselines:
 
-- **MAE**: average size of a miss, in the data's own units
-- **RMSE**: like MAE, but big misses count more
-- **error %**: total miss as a percentage of the data (compare across datasets)
-- how often the model beats the best baseline, forecast by forecast
-- the error at each step ahead (t+1, t+2, …), and example charts of forecast vs. actual
+- **MAE**: the average size of a miss, in the data's own units.
+- **RMSE**: like MAE, but big misses count more.
+- **error %**: the total miss as a percentage of the data (WAPE).
+- **Head-to-head**: how often the model beats the best baseline, forecast by forecast.
+- **By horizon**: the error at each step ahead (t+1, t+2, …).
+- **Charts**: text charts of forecast vs. actual.
 
-Make your own test data to check how the model handles new situations:
-
-```bash
-python tsfm_train.py make-data fresh.csv --seed 7               # same pattern, new random noise
-python tsfm_train.py make-data big.csv   --seed 8 --scale 1000  # same pattern, 1000x bigger numbers
-python tsfm_train.py make-data noisy.csv --seed 9 --noise 4     # much noisier
-```
-
-Rules for an honest test: never score on rows used for training, always test on data that comes
-*after* the training data in time, and always compare with the baselines.
+Stress-test it on fresh data: `make-data fresh.csv --seed 7`, `--scale 1000` (bigger numbers), `--noise 4` (noisier).
 
 ## Options (`train`)
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--column` | last column | which column to forecast |
-| `--context` | 96 | how many past steps the model sees |
-| `--horizon` | 24 | how many future steps it predicts |
-| `--season` | 0 (off) | cycle length for the seasonal baseline, e.g. 24 for hourly data, 7 for daily data |
+| `--column` | last column | column to forecast |
+| `--context` | 96 | past steps the model sees |
+| `--horizon` | 24 | future steps it predicts (all at once) |
+| `--season` | 0 (off) | cycle length for the seasonal baseline (24 = hourly, 7 = daily) |
 | `--hidden` | 64 | hidden layer size |
-| `--epochs` | 50 | maximum training rounds |
-| `--batch-size` | 32 | windows per training step |
-| `--lr` | 0.001 | learning rate |
-| `--patience` | 8 | stop after this many rounds without improvement |
-| `--out` | model.json | where to save the trained model |
+| `--epochs` | 50 | maximum training epochs |
+| `--batch-size` | 32 | windows per optimiser step |
+| `--lr` | 0.001 | Adam learning rate |
+| `--patience` | 8 | early-stopping patience (epochs) |
+| `--out` | model.json | where to save the model |
 
 ## How it works
 
@@ -85,25 +100,41 @@ last CONTEXT values
           HORIZON values → undo normalisation → forecast
 ```
 
-1. **Sliding windows:** the series is cut into "past `context` values → next `horizon` values" pairs.
-2. **Per-window normalisation:** each window is scaled by its own mean and std, so the model learns
-   shapes rather than levels (the same idea used by Chronos and TimesFM).
-3. **Model:** a linear path (trends and cycles, like DLinear/NLinear) plus a one-hidden-layer MLP.
-   All horizon steps are predicted at once.
-4. **Training:** mean squared error, hand-written backpropagation, Adam optimiser, gradient clipping.
-5. **Chronological split:** 70% train, 15% validation (early stopping), 15% test.
-6. **Baselines:** the test score is compared with "repeat the last value" and "repeat the last cycle".
-   A model is only useful if it beats them.
+1. **Sliding windows:** the series is cut into pairs of the past `context` values and the next `horizon` values.
+2. **Per-window normalisation:** the model learns shapes rather than levels.
+3. **Model:** a linear path catches trends and cycles (like DLinear and NLinear), and a one-hidden-layer MLP adds non-linear patterns.
+4. **Training:** mean squared error, backpropagation written by hand, Adam with bias correction, and gradient clipping.
+5. **Selection:** the epoch with the best validation loss is kept (early stopping).
 
-The trained model is saved as plain JSON: settings plus the weight matrices `W_lin`, `W1`, `b1`, `W2`, `b2`.
+## Project structure
 
-## Example result (demo data)
+```
+tsfm/
+├── tsfm/
+│   ├── data.py         # CSV loading, sliding windows, per-window normalisation
+│   ├── model.py        # linear + MLP network, forward/backward pass, JSON save/load
+│   ├── optim.py        # Adam optimiser, gradient clipping
+│   ├── evaluation.py   # baselines, metrics (MAE/RMSE/WAPE), reports, text charts
+│   └── cli.py          # make-data / train / evaluate / forecast commands
+├── tests/              # unit tests + end-to-end CLI test
+└── pyproject.toml
+```
+
+## Results on the demo data
 
 | Method | Test MAE |
 |---|---|
-| **this model** | **1.37** |
+| **tsfm** | **1.37** |
 | seasonal naive (season 24) | 3.13 |
 | naive (repeat last value) | 8.53 |
 
-The demo data contains noise with std 1.5, so the best MAE any model can reach is about 1.2.
-Training takes about one minute on a normal CPU.
+The demo series has noise with a standard deviation of 1.5, so the best MAE any model can reach is about 1.2.
+Training takes about a minute on one CPU core.
+
+## Development
+
+```bash
+pip install pytest ruff
+pytest -q        # 15 tests
+ruff check .
+```

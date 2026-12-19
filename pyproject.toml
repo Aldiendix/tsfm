@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tsfm"
+version = "1.0.0"
+description = "A small time-series forecasting neural network in pure Python (no numpy, no PyTorch)."
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [{ name = "Aldiendix" }]
+keywords = ["time-series", "forecasting", "neural-network", "pure-python", "no-dependencies"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+tsfm = "tsfm.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Aldiendix/tsfm"
+
+[tool.setuptools]
+packages = ["tsfm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E741"]

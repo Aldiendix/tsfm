@@ -1,5 +1,14 @@
-# Files the script generates (recreate with: python tsfm_train.py make-data / train / forecast)
+# Files the tool generates (recreate with: python -m tsfm make-data / train / forecast)
 model.json
 demo.csv
 forecast.csv
+
+# Python
 __pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/
